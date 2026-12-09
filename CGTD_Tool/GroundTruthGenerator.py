@@ -8,7 +8,6 @@ from models.superglue import SuperGlue
 from PIL import Image, ImageTk
 import tkinter as tk
 
-import torch
 print(torch.version.cuda)        # e.g. "11.8" or None
 print(torch.backends.cudnn.enabled)  # should be True if CUDA build
 
@@ -62,22 +61,6 @@ class GroundTruthGenerator:
     """
     def __init__(self, data_dir: str, backend_dir: str, pair_ids: list, debug: bool = False):
         self.debug = debug
-
-        # SuperPoint Model Configuration
-        self.sp_config = {
-            'nms_radius': 4,
-            'keypoint_threshold': 0.005,
-            'max_keypoints': 1024
-        }
-        self.superpoint = SuperPoint(self.sp_config).eval().to(device)
-
-        # SuperGlue Model Configuration
-        self.sg_config = {'weights': 'indoor'}
-        self.superglue = SuperGlue(self.sg_config).eval().to(device)
-
-        if self.debug:
-            print(f"[GroundTruthGenerator] Models loaded on {device}")
-            
         self.data_dir = data_dir
         self.backend_dir = backend_dir
         self.pair_ids = pair_ids
@@ -85,18 +68,18 @@ class GroundTruthGenerator:
         if self.debug:
             print(f"[DEBUG] Initializing GroundTruthGenerator with data_dir: {data_dir} and backend_dir: {backend_dir}")
 
-        # Initialize helper components.
-        self.image_loader = ImageLoader(data_dir)
-        self.sp_extractor = SuperPointExtractor()
-        self.sg_matcher = SuperGlueMatcher()
-        self.file_writer = GroundTruthFileWriter(backend_dir)
+        # Initialize helper components (each loads its own model once).
+        self.image_loader = ImageLoader(data_dir, debug=debug)
+        self.sp_extractor = SuperPointExtractor(debug=debug)
+        self.sg_matcher = SuperGlueMatcher(debug=debug)
+        self.file_writer = GroundTruthFileWriter(backend_dir, debug=debug)
 
         self.current_pair_id = None
     
     def on_matches_selected(self, selected_matches):
         if self.debug:
             print(f"[DEBUG] User approved {len(selected_matches)} matches.")
-        if not hasattr(self, "current_pair_id"):
+        if self.current_pair_id is None:
             print("[ERROR] current_pair_id is not set before saving matches.")
             return
         self.file_writer.write_ground_truth_file(self.current_pair_id, selected_matches)
@@ -108,16 +91,16 @@ class GroundTruthGenerator:
             print(f"[DEBUG] Starting processing for image pair: {pair_id}")
         
         self.current_pair_id = pair_id
-        # Step 1: Load the image pair.
+        # Step 1: Load the image pair (OpenCV BGR format).
         rgb_image, thermal_image = self.image_loader.load_image_pair(pair_id)
 
         # Convert images to RGB for display.
         org_rgb_image = cv2.cvtColor(rgb_image, cv2.COLOR_BGR2RGB)
         org_thermal_image = cv2.cvtColor(thermal_image, cv2.COLOR_BGR2RGB)
 
-        # Create grayscale versions for feature extraction.
-        grayscale_rgb_image = cv2.cvtColor(org_rgb_image, cv2.COLOR_BGR2GRAY)
-        grayscale_thermal_image = cv2.cvtColor(org_thermal_image, cv2.COLOR_BGR2GRAY)
+        # Create grayscale versions for feature extraction directly from BGR images.
+        grayscale_rgb_image = cv2.cvtColor(rgb_image, cv2.COLOR_BGR2GRAY)
+        grayscale_thermal_image = cv2.cvtColor(thermal_image, cv2.COLOR_BGR2GRAY)
 
         grayscale_rgb_image = grayscale_rgb_image.astype(np.float32) / 255.0
         grayscale_thermal_image = grayscale_thermal_image.astype(np.float32) / 255.0
@@ -200,10 +183,10 @@ class ImageLoader:
             print(f"[DEBUG] Loading Thermal image from: {thermal_path}")
         rgb_image = cv2.imread(rgb_path)
         thermal_image = cv2.imread(thermal_path)
-        rgb_image = cv2.resize(rgb_image, (640, 480))
-        thermal_image = cv2.resize(thermal_image, (640, 480))
         if rgb_image is None or thermal_image is None:
             raise FileNotFoundError(f"Could not load images for pair {pair_id}")
+        rgb_image = cv2.resize(rgb_image, (640, 480))
+        thermal_image = cv2.resize(thermal_image, (640, 480))
         if debug or self.debug:
             print(f"[DEBUG] Loaded images: RGB {rgb_image.shape}, Thermal {thermal_image.shape}")
         return rgb_image, thermal_image
@@ -352,7 +335,8 @@ class MatchVisualizerUI:
         scaled_w = max(1, scaled_w)
         scaled_h = max(1, scaled_h)
         composite_scaled = cv2.resize(composite, (scaled_w, scaled_h))
-        pil_img = Image.fromarray(cv2.cvtColor(composite_scaled, cv2.COLOR_BGR2RGB))
+        # org_rgb_image and org_thermal_image are already in RGB format
+        pil_img = Image.fromarray(composite_scaled)
         self.tk_image = ImageTk.PhotoImage(pil_img)
         self.canvas.create_image(self.offset_x, self.offset_y, anchor=tk.NW, image=self.tk_image)
         base_thermal_offset = self.rgb_width
