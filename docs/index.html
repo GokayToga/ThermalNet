@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ThermalNet — Cross-Spectral RGB–Thermal Feature Matching</title>
+  <meta name="description" content="ThermalNet: Deep learning cross-spectral RGB–Thermal feature matching with frozen SuperPoint, fine-tuned SuperGlue optimal transport, and pretrained RAFT refinement." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Sticky Navigation -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <span class="brand-dot"></span>
+        <span>ThermalNet</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#overview">Overview</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#results">Results</a>
+        <a href="#gallery">Visuals</a>
+        <a href="#dataset">Data &amp; Tools</a>
+        <a href="#team">Team</a>
+      </nav>
+      <div class="nav-cta">
+        <a class="btn btn-sm btn-ghost" href="https://github.com/GokayToga/ThermalNet" target="_blank" rel="noopener">GitHub</a>
+        <a class="btn btn-sm btn-primary" href="https://colab.research.google.com/github/GokayToga/ThermalNet/blob/main/ThermalNet.ipynb" target="_blank" rel="noopener">Open in Colab</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero-glow"></div>
+      <div class="container hero-content">
+        <div class="badge-row">
+          <span class="badge">TEDU CMPE 491 / 492 Senior Project</span>
+          <span class="badge badge-outline">In collaboration with Raventech &amp; Gürbağ Defense</span>
+        </div>
+        <h1 class="hero-title">
+          <span class="thermal-gradient">ThermalNet</span><br />
+          Cross-Spectral RGB–Thermal Feature Matching
+        </h1>
+        <p class="hero-subtitle">
+          Bridging the appearance gap between visible-light and long-wave infrared imagery for defense, surveillance, aerial monitoring, and low-light navigation using optimal-transport graph matching and sub-pixel optical-flow refinement.
+        </p>
+
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://github.com/GokayToga/ThermalNet" target="_blank" rel="noopener">
+            <span>View Code on GitHub</span>
+          </a>
+          <a class="btn btn-secondary" href="https://colab.research.google.com/github/GokayToga/ThermalNet/blob/main/ThermalNet.ipynb" target="_blank" rel="noopener">
+            <span>Run in Google Colab</span>
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/GokayToga/ThermalNet/blob/main/ThermalNet.pdf" target="_blank" rel="noopener">
+            <span>Project Report (PDF)</span>
+          </a>
+        </div>
+
+        <!-- Real Headline Metrics -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-value thermal-gradient">92.4%</div>
+            <div class="kpi-label">Match Recall</div>
+            <div class="kpi-delta">3.9&times; vs. Pretrained SuperGlue (23.9%)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-value thermal-gradient">70.0%</div>
+            <div class="kpi-label">MAGSAC++ Inliers @ 5px</div>
+            <div class="kpi-delta">2.2&times; vs. Baseline (31.8%)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-value thermal-gradient">58.0%</div>
+            <div class="kpi-label">Homography AUC @ 10px</div>
+            <div class="kpi-delta">3.4&times; vs. Baseline (17.1%)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-value thermal-gradient">197.1</div>
+            <div class="kpi-label">Avg. Matches / Pair</div>
+            <div class="kpi-delta">2.75&times; vs. Baseline (71.7)</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Overview / Abstract -->
+    <section id="overview" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Motivation &amp; Approach</span>
+          <h2>Solving the Cross-Spectral Matching Bottleneck</h2>
+        </div>
+        <div class="two-col">
+          <div class="card">
+            <h3>Why RGB–Thermal Matching Fails Out of the Box</h3>
+            <p>
+              RGB cameras capture reflected light while LWIR thermal cameras capture emitted heat. As a result, identical objects exhibit <strong>non-linear intensity mappings, contrast inversions, and missing surface textures</strong>. Standard RGB-trained matchers like pretrained SuperGlue lose most true correspondences in low-light and cross-spectral conditions (achieving only 23.9% recall and 17.1% AUC@10px on held-out LLVIP pairs).
+            </p>
+          </div>
+          <div class="card">
+            <h3>How ThermalNet Bridges the Modality Gap</h3>
+            <p>
+              ThermalNet preserves <strong>SuperPoint's</strong> geometric keypoint detector by freezing it permanently in eval mode, while fine-tuning all 18 layers of <strong>SuperGlue's attentional GNN</strong> directly on the differentiable Sinkhorn log-optimal-transport matrix using exact homography-derived mutual-NN supervision and dustbin negatives—paired with pretrained <strong>RAFT</strong> sub-pixel refinement and <strong>MAGSAC++</strong> homography estimation.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture -->
+    <section id="architecture" class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">System Architecture</span>
+          <h2>End-to-End Cross-Spectral Matching Pipeline</h2>
+          <p class="section-desc">
+            Standardized at 640&times;480 resolution across preprocessing, training, inference, and visualization.
+          </p>
+        </div>
+
+        <div class="pipeline">
+          <div class="pipe-step">
+            <div class="pipe-num">01</div>
+            <h4>Input Pair</h4>
+            <p>Synchronized RGB &amp; Thermal frames (640&times;480) with paired random homography &amp; polarity augmentation.</p>
+            <span class="pill">Paired Homography H</span>
+          </div>
+          <div class="pipe-arrow" aria-hidden="true">&rarr;</div>
+          <div class="pipe-step">
+            <div class="pipe-num">02</div>
+            <h4>Frozen SuperPoint</h4>
+            <p>Extracts up to 1,024 keypoints, descriptors (256-d), and scores per image with valid padding masks.</p>
+            <span class="pill pill-cool">0 Trainable Params</span>
+          </div>
+          <div class="pipe-arrow" aria-hidden="true">&rarr;</div>
+          <div class="pipe-step">
+            <div class="pipe-num">03</div>
+            <h4>Trainable SuperGlue</h4>
+            <p>Pretrained <code>kenc</code> + 18 self/cross GNN layers + Sinkhorn OT (100 iters) supervised by NLL loss.</p>
+            <span class="pill pill-warm">12.02M Trainable</span>
+          </div>
+          <div class="pipe-arrow" aria-hidden="true">&rarr;</div>
+          <div class="pipe-step">
+            <div class="pipe-num">04</div>
+            <h4>RAFT + MAGSAC++</h4>
+            <p>Pretrained RAFT GRU/flow head refines correspondences (Smooth L1); MAGSAC++ estimates robust 3&times;3 H.</p>
+            <span class="pill pill-warm">1.78M Trainable</span>
+          </div>
+        </div>
+
+        <div class="loss-box card">
+          <div class="loss-header">
+            <h3>SuperGlue Optimal-Transport NLL Loss</h3>
+            <span class="mono-tag">Sarlin et al., CVPR 2020 + Homography GT</span>
+          </div>
+          <p>
+            For each pair with ground-truth homography <code>H_0to1</code>, keypoints are projected symmetrically between image frames. Mutual nearest neighbors within <code>&lt; 4px</code> form positive matches, while keypoints with no neighbor within <code>8px</code> are supervised toward the dustbin row/column of <code>log_assignment</code> (leaving a <code>[4px, 8px]</code> dead-zone margin to prevent noisy boundary gradients).
+          </p>
+          <pre class="code-block"><code>L_total = L_pos(-log P[i, j]) + 0.5 * (L_neg(-log P[i, dustbin]) + L_neg(-log P[dustbin, j])) + 0.1 * SmoothL1(p0 + flow(p0), p1)</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quantitative Results -->
+    <section id="results" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Experimental Evaluation</span>
+          <h2>Quantitative Benchmark Results</h2>
+          <p class="section-desc">
+            Evaluated on 1,000 held-out LLVIP test pairs (10,823 train / 1,000 val / 1,000 test, 50 epochs) comparing official pretrained SuperGlue against fine-tuned ThermalNet.
+          </p>
+        </div>
+
+        <div class="table-wrap card">
+          <table>
+            <thead>
+              <tr>
+                <th>Model &amp; Estimator</th>
+                <th>Match Thr.</th>
+                <th>Avg. Matches</th>
+                <th>Precision / Inlier@5px</th>
+                <th>Recall</th>
+                <th>AUC @ 3px</th>
+                <th>AUC @ 5px</th>
+                <th>AUC @ 10px</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Pretrained SuperGlue (RANSAC)</td>
+                <td class="mono">0.20</td>
+                <td class="mono">71.7</td>
+                <td class="mono">27.6%</td>
+                <td class="mono">23.9%</td>
+                <td class="mono">0.5%</td>
+                <td class="mono">2.8%</td>
+                <td class="mono">11.1%</td>
+              </tr>
+              <tr class="row-highlight">
+                <td><strong>ThermalNet (RANSAC)</strong></td>
+                <td class="mono">0.20</td>
+                <td class="mono"><strong>197.1</strong></td>
+                <td class="mono"><strong>45.5%</strong></td>
+                <td class="mono"><strong>92.4%</strong></td>
+                <td class="mono"><strong>2.6%</strong></td>
+                <td class="mono"><strong>12.3%</strong></td>
+                <td class="mono"><strong>42.2%</strong></td>
+              </tr>
+              <tr>
+                <td>Pretrained SuperGlue (MAGSAC++)</td>
+                <td class="mono">0.20</td>
+                <td class="mono">71.7</td>
+                <td class="mono">31.8%</td>
+                <td class="mono">23.9%</td>
+                <td class="mono">1.3%</td>
+                <td class="mono">6.2%</td>
+                <td class="mono">17.1%</td>
+              </tr>
+              <tr>
+                <td>ThermalNet (MAGSAC++)</td>
+                <td class="mono">0.20</td>
+                <td class="mono">197.1</td>
+                <td class="mono">64.6%</td>
+                <td class="mono">92.4%</td>
+                <td class="mono">4.4%</td>
+                <td class="mono">23.6%</td>
+                <td class="mono">57.7%</td>
+              </tr>
+              <tr>
+                <td>ThermalNet (MAGSAC++)</td>
+                <td class="mono">0.35</td>
+                <td class="mono">188.0</td>
+                <td class="mono">67.1%</td>
+                <td class="mono">&mdash;</td>
+                <td class="mono">4.1%</td>
+                <td class="mono">23.3%</td>
+                <td class="mono">57.6%</td>
+              </tr>
+              <tr class="row-best">
+                <td><strong>ThermalNet (MAGSAC++, Best)</strong></td>
+                <td class="mono"><strong>0.50</strong></td>
+                <td class="mono"><strong>176.6</strong></td>
+                <td class="mono"><strong>70.0%</strong></td>
+                <td class="mono">&mdash;</td>
+                <td class="mono"><strong>4.4%</strong></td>
+                <td class="mono"><strong>23.7%</strong></td>
+                <td class="mono"><strong>58.0%</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="figure-card card">
+          <div class="figure-meta">
+            <h3>50-Epoch Training &amp; Validation Convergence</h3>
+            <span class="mono-tag">Val Loss: 8.76 &rarr; 0.58 &nbsp;|&nbsp; Val Recall: 23.9% &rarr; 97.8%</span>
+          </div>
+          <img
+            src="assets/training_curves.png"
+            alt="ThermalNet 50-epoch training and validation loss, precision, and recall curves compared against pretrained SuperGlue baseline"
+            class="zoomable"
+            loading="lazy"
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- Visual Comparisons Gallery -->
+    <section id="gallery" class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Qualitative Results</span>
+          <h2>Before vs. After Cross-Spectral Match Visualizations</h2>
+          <p class="section-desc">
+            Green lines indicate geometrically accurate inliers (&lt; 5px reprojection error); red lines indicate outliers. Click any image to inspect at full resolution.
+          </p>
+        </div>
+
+        <div class="tabs" role="tablist">
+          <button class="tab-btn active" data-tab="magsac" role="tab" aria-selected="true">MAGSAC++ Comparisons (5)</button>
+          <button class="tab-btn" data-tab="raw" role="tab" aria-selected="false">Raw Before vs. After (3 Pairs)</button>
+          <button class="tab-btn" data-tab="gt" role="tab" aria-selected="false">GT Homography Alignment</button>
+        </div>
+
+        <!-- Tab 1: MAGSAC++ -->
+        <div class="tab-panel active" id="tab-magsac">
+          <div class="gallery-stack">
+            <figure class="card gallery-item">
+              <img src="assets/compare_magsac_1.png" alt="MAGSAC++ comparison sample 1: Pretrained SuperGlue vs Fine-Tuned ThermalNet" class="zoomable" loading="lazy" />
+              <figcaption>Held-Out Test Scene 1 &mdash; Pretrained SuperGlue vs. Fine-Tuned ThermalNet (MAGSAC++)</figcaption>
+            </figure>
+            <figure class="card gallery-item">
+              <img src="assets/compare_magsac_2.png" alt="MAGSAC++ comparison sample 2: Pretrained SuperGlue vs Fine-Tuned ThermalNet" class="zoomable" loading="lazy" />
+              <figcaption>Held-Out Test Scene 2 &mdash; Pretrained SuperGlue vs. Fine-Tuned ThermalNet (MAGSAC++)</figcaption>
+            </figure>
+            <figure class="card gallery-item">
+              <img src="assets/compare_magsac_3.png" alt="MAGSAC++ comparison sample 3: Pretrained SuperGlue vs Fine-Tuned ThermalNet" class="zoomable" loading="lazy" />
+              <figcaption>Held-Out Test Scene 3 &mdash; Pretrained SuperGlue vs. Fine-Tuned ThermalNet (MAGSAC++)</figcaption>
+            </figure>
+            <figure class="card gallery-item">
+              <img src="assets/compare_magsac_4.png" alt="MAGSAC++ comparison sample 4: Pretrained SuperGlue vs Fine-Tuned ThermalNet" class="zoomable" loading="lazy" />
+              <figcaption>Held-Out Test Scene 4 &mdash; Pretrained SuperGlue vs. Fine-Tuned ThermalNet (MAGSAC++)</figcaption>
+            </figure>
+            <figure class="card gallery-item">
+              <img src="assets/compare_magsac_5.png" alt="MAGSAC++ comparison sample 5: Pretrained SuperGlue vs Fine-Tuned ThermalNet" class="zoomable" loading="lazy" />
+              <figcaption>Held-Out Test Scene 5 &mdash; Pretrained SuperGlue vs. Fine-Tuned ThermalNet (MAGSAC++)</figcaption>
+            </figure>
+          </div>
+        </div>
+
+        <!-- Tab 2: Raw Before vs After -->
+        <div class="tab-panel" id="tab-raw">
+          <div class="pair-grid">
+            <figure class="card gallery-item">
+              <img src="assets/compare_raw_1.png" alt="Sample 1 before fine-tuning" class="zoomable" loading="lazy" />
+              <figcaption>Pair 1 &mdash; [BEFORE] Pretrained SuperGlue</figcaption>
+            </figure>
+            <figure class="card gallery-item">
+              <img src="assets/compare_raw_2.png" alt="Sample 1 after fine-tuning" class="zoomable" loading="lazy" />
+              <figcaption>Pair 1 &mdash; [AFTER] Fine-Tuned ThermalNet</figcaption>
+            </figure>
+            <figure class="card gallery-item">
+              <img src="assets/compare_raw_3.png" alt="Sample 2 before fine-tuning" class="zoomable" loading="lazy" />
+              <figcaption>Pair 2 &mdash; [BEFORE] Pretrained SuperGlue</figcaption>
+            </figure>
+            <figure class="card gallery-item">
+              <img src="assets/compare_raw_4.png" alt="Sample 2 after fine-tuning" class="zoomable" loading="lazy" />
+              <figcaption>Pair 2 &mdash; [AFTER] Fine-Tuned ThermalNet</figcaption>
+            </figure>
+            <figure class="card gallery-item">
+              <img src="assets/compare_raw_5.png" alt="Sample 3 before fine-tuning" class="zoomable" loading="lazy" />
+              <figcaption>Pair 3 &mdash; [BEFORE] Pretrained SuperGlue</figcaption>
+            </figure>
+            <figure class="card gallery-item">
+              <img src="assets/compare_raw_6.png" alt="Sample 3 after fine-tuning" class="zoomable" loading="lazy" />
+              <figcaption>Pair 3 &mdash; [AFTER] Fine-Tuned ThermalNet</figcaption>
+            </figure>
+          </div>
+        </div>
+
+        <!-- Tab 3: GT Alignment -->
+        <div class="tab-panel" id="tab-gt">
+          <figure class="card gallery-item">
+            <img src="assets/gt_overlay.png" alt="Warped RGB overlaid onto Thermal using ground-truth homography H" class="zoomable" loading="lazy" />
+            <figcaption>Ground-Truth Paired Homography Sanity Check &mdash; RGB, Warped Thermal Input, and Exact H(RGB) + Thermal Overlay</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- Datasets & CGTD Tool -->
+    <section id="dataset" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Data &amp; Tooling</span>
+          <h2>Datasets &amp; Interactive Ground-Truth Generator</h2>
+        </div>
+        <div class="three-col">
+          <div class="card">
+            <h3>LLVIP &amp; M3FD Pipeline</h3>
+            <p>
+              Automatically downloads and validates strictly pixel-aligned RGB–Thermal pairs (15,488 LLVIP pairs; 10,823 train / 1,000 val / 1,000 test). Warping the thermal frame by a known random homography yields exact cross-spectral correspondence supervision on the fly.
+            </p>
+          </div>
+          <div class="card">
+            <h3>Paired Augmentation</h3>
+            <p>
+              Applies ±25&deg; rotation, 0.75–1.25&times; scale, ±14% translation, perspective jitter, HSV shifts, and 30% white-hot/black-hot thermal polarity inversion to build robustness to viewpoint and sensor differences.
+            </p>
+          </div>
+          <div class="card">
+            <h3>CGTD_Tool Annotator</h3>
+            <p>
+              Custom Tkinter desktop utility included in <code>CGTD_Tool/</code> with zoom, pan, and hover selection to inspect SuperPoint + SuperGlue proposals and export human-verified RGB–Thermal correspondences for unaligned datasets.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Team & Citation -->
+    <section id="team" class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Authors &amp; Partners</span>
+          <h2>The ThermalNet Team</h2>
+          <p class="section-desc">
+            TED University &mdash; Department of Computer Engineering (CMPE 491 / 492 Senior Project), developed in collaboration with <strong>Raventech</strong> and <strong>Gürbağ Defense</strong>.
+          </p>
+        </div>
+
+        <div class="three-col team-grid">
+          <div class="card team-card">
+            <div class="avatar">BY</div>
+            <h3>Batuhan Yıldız</h3>
+            <p>Computer Engineering, TEDU</p>
+          </div>
+          <div class="card team-card">
+            <div class="avatar">CM</div>
+            <h3>Can Mızraklı</h3>
+            <p>Computer Engineering, TEDU</p>
+          </div>
+          <div class="card team-card">
+            <div class="avatar">GT</div>
+            <h3>Gökay Toğa</h3>
+            <p>Computer Engineering, TEDU</p>
+          </div>
+        </div>
+
+        <div class="card citation-card">
+          <div class="loss-header">
+            <h3>BibTeX Citation</h3>
+            <button id="copy-bib" class="btn btn-sm btn-ghost" type="button">Copy BibTeX</button>
+          </div>
+          <pre class="code-block" id="bibtex-block"><code>@misc{thermalnet2025,
+  title  = {ThermalNet: Cross-Spectral RGB-Thermal Feature Matching},
+  author = {Y{\i}ld{\i}z, Batuhan and M{\i}zrakl{\i}, Can and To{\u{g}}a, G{\"o}kay},
+  year   = {2025},
+  note   = {TED University CMPE 491/492 Senior Project},
+  url    = {https://github.com/GokayToga/ThermalNet}
+}</code></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>&copy; 2025&ndash;2026 ThermalNet &middot; TED University CMPE 491/492</span>
+      <a href="https://github.com/GokayToga/ThermalNet" target="_blank" rel="noopener">github.com/GokayToga/ThermalNet</a>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <div class="lightbox" id="lightbox" aria-hidden="true">
+    <button class="lightbox-close" id="lightbox-close" aria-label="Close preview">&times;</button>
+    <img id="lightbox-img" src="" alt="" />
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
